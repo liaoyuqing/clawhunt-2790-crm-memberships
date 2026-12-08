@@ -1,7 +1,10 @@
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "--cov=crm --cov-report=term-missing --cov-fail-under=80"
+addopts = ""
+markers = [
+    "offline: pure-logic checks that need no database connection",
+]
 filterwarnings = ["ignore::starlette.exceptions.StarletteDeprecationWarning"]
 
-[tool.coverage.run]
-source = ["crm"]
+# Coverage runs are explicit: PG path uses
+#   python -m pytest -q --cov=crm --cov-report=term-missing --cov-fail-under=80

@@ -1,0 +1,6 @@
+# Offline path: no database, TEST_DATABASE_URL unset.
+$ python -m pytest -q
+ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss.... [ 66%]
+.....................ssssssssssssssss                                    [100%]
+25 passed, 84 skipped in 0.23s
+exit code: 0

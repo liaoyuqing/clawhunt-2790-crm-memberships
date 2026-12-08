@@ -1,3 +1,5 @@
+# PostgreSQL path: one transcript per acceptance criterion.
+$ python -m scripts.ac_evidence
 membership API acceptance evidence
 database: PostgreSQL (16, 16)
 overlap guard: trigger(btree_gist unavailable) (btree_gist available: 0)
@@ -6,43 +8,43 @@ overlap guard: trigger(btree_gist unavailable) (btree_gist available: 0)
 [AC1] every endpoint has a success and a failure case
   POST /api/crm/memberships -> 201
   PASS create 201 -> 201
-  GET /api/crm/memberships/e1ab20e9-7c0e-4279-b414-590c34859d6d -> 200
+  GET /api/crm/memberships/eb8e1d58-7fef-4ef6-ac66-6e118e877dfb -> 200
   PASS get 200 -> 200
-  GET /api/crm/companies/b2c07095-d542-402a-82eb-1b1214a67904/memberships -> 200
+  GET /api/crm/companies/b09cc894-aaf8-414a-89c5-d25b034f7f60/memberships -> 200
   PASS list 200 -> 1
-  PATCH /api/crm/memberships/e1ab20e9-7c0e-4279-b414-590c34859d6d -> 200
+  PATCH /api/crm/memberships/eb8e1d58-7fef-4ef6-ac66-6e118e877dfb -> 200
   PASS patch 200 -> 200
-  PATCH /api/crm/memberships/e1ab20e9-7c0e-4279-b414-590c34859d6d -> 409 CRM_MEMBERSHIP_VERSION_CONFLICT details={"current_updated_at": "2026-12-08T21:44:03.456129+08:00", "expected_updated_at": "2026-12-08T13:44:02.870570+00:00", "membership_id": "e1ab20e9-7c0e-4279-b414-590c34859d6d"}
-  PASS patch stale 409 -> 409 CRM_MEMBERSHIP_VERSION_CONFLICT details={"current_updated_at": "2026-12-08T21:44:03.456129+08:00", "expected_updated_at": "2026-12-08T13:44:02.870570+00:00", "membership_id": "e1ab20e9-7c0e-4279-b414-590c34859d6d"}
+  PATCH /api/crm/memberships/eb8e1d58-7fef-4ef6-ac66-6e118e877dfb -> 409 CRM_MEMBERSHIP_VERSION_CONFLICT details={"current_updated_at": "2026-12-08T22:37:09.871978+08:00", "expected_updated_at": "2026-12-08T14:37:09.275262+00:00", "membership_id": "eb8e1d58-7fef-4ef6-ac66-6e118e877dfb"}
+  PASS patch stale 409 -> 409 CRM_MEMBERSHIP_VERSION_CONFLICT details={"current_updated_at": "2026-12-08T22:37:09.871978+08:00", "expected_updated_at": "2026-12-08T14:37:09.275262+00:00", "membership_id": "eb8e1d58-7fef-4ef6-ac66-6e118e877dfb"}
   POST /api/crm/memberships -> 401 UNAUTHENTICATED details={"header": "X-Org-Id"}
   PASS no identity 401 -> 401 UNAUTHENTICATED details={"header": "X-Org-Id"}
-  GET /api/crm/companies/4e9642e2-c4fb-4469-b810-fdae3feca781/memberships -> 403 FORBIDDEN details={"required_permission": "crm.membership.read"}
+  GET /api/crm/companies/598305e9-91f9-4ff2-8a41-1b085914bafb/memberships -> 403 FORBIDDEN details={"required_permission": "crm.membership.read"}
   PASS missing read permission 403 -> 403 FORBIDDEN details={"required_permission": "crm.membership.read"}
   POST /api/crm/memberships -> 422 CRM_VALIDATION_ERROR details={"errors": [{"loc": ["body", "tier"], "msg": "String should match pattern '^[a-z][a-z0-9_]{0,31}$'", "type": "string_pattern_mismatch"}]}
   PASS invalid tier 422 -> 422 CRM_VALIDATION_ERROR details={"errors": [{"loc": ["body", "tier"], "msg": "String should match pattern '^[a-z][a-z0-9_]{0,31}$'", "type": "string_pattern_mismatch"}]}
-  GET /api/crm/memberships/4cae7244-359c-4e1c-b922-3391afee2977 -> 404 CRM_MEMBERSHIP_NOT_FOUND details={"membership_id": "4cae7244-359c-4e1c-b922-3391afee2977"}
-  PASS unknown id 404 -> 404 CRM_MEMBERSHIP_NOT_FOUND details={"membership_id": "4cae7244-359c-4e1c-b922-3391afee2977"}
-  DELETE /api/crm/memberships/e1ab20e9-7c0e-4279-b414-590c34859d6d -> 204 (empty body)
+  GET /api/crm/memberships/e5af6907-5c56-47bf-ba3c-fb1db1a61228 -> 404 CRM_MEMBERSHIP_NOT_FOUND details={"membership_id": "e5af6907-5c56-47bf-ba3c-fb1db1a61228"}
+  PASS unknown id 404 -> 404 CRM_MEMBERSHIP_NOT_FOUND details={"membership_id": "e5af6907-5c56-47bf-ba3c-fb1db1a61228"}
+  DELETE /api/crm/memberships/eb8e1d58-7fef-4ef6-ac66-6e118e877dfb -> 204 (empty body)
   PASS delete pending 204 -> 204 (empty body)
 
 [AC2] renewing 2026-01-01..2026-12-31 yields 2027-01-01..2027-12-31
   original: start=2026-01-01 end=2026-12-31 status=pending tier=gold fee=1200000
-  POST /api/crm/memberships/7a17f76e-17a3-49a8-9ea5-4ab2b578a8a9/renew -> 201
-  renewal: start=2027-01-01 end=2027-12-31 status=pending renewal_of_id=7a17f76e-17a3-49a8-9ea5-4ab2b578a8a9 tier=gold fee=1200000
+  POST /api/crm/memberships/8e08b25c-7902-4066-a4c0-5cbb6341d12c/renew -> 201
+  renewal: start=2027-01-01 end=2027-12-31 status=pending renewal_of_id=8e08b25c-7902-4066-a4c0-5cbb6341d12c tier=gold fee=1200000
   PASS renew 201 -> 201
   PASS new start is day after original end -> 2027-01-01
   PASS default term is twelve months -> 2027-12-31
-  PASS renewal_of_id points at the original -> 7a17f76e-17a3-49a8-9ea5-4ab2b578a8a9
+  PASS renewal_of_id points at the original -> 8e08b25c-7902-4066-a4c0-5cbb6341d12c
   PASS renewal starts pending -> pending
   PASS tier and fee inherited -> gold/1200000
-  POST /api/crm/memberships/7a17f76e-17a3-49a8-9ea5-4ab2b578a8a9/renew -> 409 CRM_MEMBERSHIP_ALREADY_RENEWED details={"renewal_id": "41dfa688-96f7-4880-99a2-87b5003fe688", "renewal_of_id": "7a17f76e-17a3-49a8-9ea5-4ab2b578a8a9"}
-  PASS second renewal 409 -> 409 CRM_MEMBERSHIP_ALREADY_RENEWED details={"renewal_id": "41dfa688-96f7-4880-99a2-87b5003fe688", "renewal_of_id": "7a17f76e-17a3-49a8-9ea5-4ab2b578a8a9"}
+  POST /api/crm/memberships/8e08b25c-7902-4066-a4c0-5cbb6341d12c/renew -> 409 CRM_MEMBERSHIP_ALREADY_RENEWED details={"renewal_id": "c33aadb7-1a3e-4c4c-966c-b714302232c1", "renewal_of_id": "8e08b25c-7902-4066-a4c0-5cbb6341d12c"}
+  PASS second renewal 409 -> 409 CRM_MEMBERSHIP_ALREADY_RENEWED details={"renewal_id": "c33aadb7-1a3e-4c4c-966c-b714302232c1", "renewal_of_id": "8e08b25c-7902-4066-a4c0-5cbb6341d12c"}
   PASS second renewal code -> CRM_MEMBERSHIP_ALREADY_RENEWED
   month-end edge: 2026-03-01..2027-02-28
   PASS month-end start -> 2026-03-01
   PASS month-end end -> 2027-02-28
 
-[AC2] renewal formula: start = original end + 1 day; end = add_months(start, 12) - 1 day
+[AC2] renewal formula: start = original end + 1 day; end = add_months(original end, 12)
   boundary 2026-01-01..2026-12-31 -> 2027-01-01..2027-12-31
   PASS boundary 2026-01-01..2026-12-31 start -> 2027-01-01
   PASS boundary 2026-01-01..2026-12-31 end -> 2027-12-31
@@ -58,23 +60,27 @@ overlap guard: trigger(btree_gist unavailable) (btree_gist available: 0)
   boundary 2027-03-01..2028-02-29 -> 2028-03-01..2029-02-28
   PASS boundary 2027-03-01..2028-02-29 start -> 2028-03-01
   PASS boundary 2027-03-01..2028-02-29 end -> 2029-02-28
+  boundary 2027-01-01..2027-02-28 -> 2027-03-01..2028-02-28
+  PASS boundary 2027-01-01..2027-02-28 start -> 2027-03-01
+  PASS boundary 2027-01-01..2027-02-28 end -> 2028-02-28
 
 [AC3] overlapping periods are rejected with the conflicting membership id
-  POST /api/crm/memberships -> 409 CRM_MEMBERSHIP_OVERLAP details={"company_id": "2466cba4-2929-4f81-9bf2-e1341677756c", "conflict_membership_id": "fa5f588c-bfa8-4e08-957b-581b3deeadc6", "end_date": "2027-05-31", "start_date": "2026-06-01"}
-  existing membership id: fa5f588c-bfa8-4e08-957b-581b3deeadc6
-  PASS overlap 409 -> 409 CRM_MEMBERSHIP_OVERLAP details={"company_id": "2466cba4-2929-4f81-9bf2-e1341677756c", "conflict_membership_id": "fa5f588c-bfa8-4e08-957b-581b3deeadc6", "end_date": "2027-05-31", "start_date": "2026-06-01"}
+  POST /api/crm/memberships -> 409 CRM_MEMBERSHIP_OVERLAP details={"company_id": "4c8a73c2-2901-4ddf-b902-1214ae174a9e", "conflict_membership_id": "4b994e67-9602-4be4-9d31-77fd6afe8874", "end_date": "2027-05-31", "start_date": "2026-06-01"}
+  existing membership id: 4b994e67-9602-4be4-9d31-77fd6afe8874
+  PASS overlap 409 -> 409 CRM_MEMBERSHIP_OVERLAP details={"company_id": "4c8a73c2-2901-4ddf-b902-1214ae174a9e", "conflict_membership_id": "4b994e67-9602-4be4-9d31-77fd6afe8874", "end_date": "2027-05-31", "start_date": "2026-06-01"}
   PASS overlap code -> CRM_MEMBERSHIP_OVERLAP
-  PASS details carries conflict id -> fa5f588c-bfa8-4e08-957b-581b3deeadc6
+  PASS details carries conflict id -> 4b994e67-9602-4be4-9d31-77fd6afe8874
   POST /api/crm/memberships -> 201
   PASS adjacent period 201 -> 201
 
 [AC4] active memberships cannot be deleted, pending ones can
-  DELETE /api/crm/memberships/2fa5a51b-7145-454a-8ca0-ec855669d671 -> 409 CRM_MEMBERSHIP_NOT_DELETABLE details={"membership_id": "2fa5a51b-7145-454a-8ca0-ec855669d671", "status": "active"}
-  PASS delete active 409 -> 409 CRM_MEMBERSHIP_NOT_DELETABLE details={"membership_id": "2fa5a51b-7145-454a-8ca0-ec855669d671", "status": "active"}
+  DELETE /api/crm/memberships/161d3723-48b6-4b7b-b833-e52edac24371 -> 409 CRM_MEMBERSHIP_NOT_DELETABLE details={"membership_id": "161d3723-48b6-4b7b-b833-e52edac24371", "status": "active"}
+  PASS delete active 409 -> 409 CRM_MEMBERSHIP_NOT_DELETABLE details={"membership_id": "161d3723-48b6-4b7b-b833-e52edac24371", "status": "active"}
   PASS delete active code -> CRM_MEMBERSHIP_NOT_DELETABLE
-  DELETE /api/crm/memberships/94f48a79-30d0-4834-b855-1414a6e287b4 -> 204 (empty body)
+  DELETE /api/crm/memberships/284f2744-7fa5-4dee-b5fd-3cc9841b91d5 -> 204 (empty body)
   PASS delete pending 204 -> 204 (empty body)
-  GET /api/crm/memberships/94f48a79-30d0-4834-b855-1414a6e287b4 -> 404 CRM_MEMBERSHIP_NOT_FOUND details={"membership_id": "94f48a79-30d0-4834-b855-1414a6e287b4"}
-  PASS soft-deleted row is gone from reads -> 404 CRM_MEMBERSHIP_NOT_FOUND details={"membership_id": "94f48a79-30d0-4834-b855-1414a6e287b4"}
+  GET /api/crm/memberships/284f2744-7fa5-4dee-b5fd-3cc9841b91d5 -> 404 CRM_MEMBERSHIP_NOT_FOUND details={"membership_id": "284f2744-7fa5-4dee-b5fd-3cc9841b91d5"}
+  PASS soft-deleted row is gone from reads -> 404 CRM_MEMBERSHIP_NOT_FOUND details={"membership_id": "284f2744-7fa5-4dee-b5fd-3cc9841b91d5"}
 
-RESULT: PASS (39 checks)
+RESULT: PASS (41 checks)
+exit code: 0

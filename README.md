@@ -44,12 +44,13 @@ Codes: `CRM_MEMBERSHIP_NOT_FOUND` (404), `CRM_MEMBERSHIP_OVERLAP` (409),
 * DELETE is a soft delete and only allowed while the record is `pending`.
 * Renewal arithmetic is fixed, not heuristic:
   `start = original end_date + 1 day`, then
-  `end = add_months(start, 12) - 1 day`, where `add_months` adds calendar
-  months and clamps only the day of the **start** date when that day does not
+  `end = add_months(original end_date, 12)`, where `add_months` adds calendar
+  months to the **original end_date** and clamps its day when that day does not
   exist in the target month (e.g. `2028-02-29` -> `2029-02-28`). So
   `2026-01-01..2026-12-31` renews to `2027-01-01..2027-12-31`,
-  `2025-03-01..2026-02-28` to `2026-03-01..2027-02-28`, and
-  `2025-01-01..2026-01-31` to `2026-02-01..2027-01-31`. Tier and fee are
+  `2027-02-01..2028-01-31` to `2028-02-01..2029-01-31`, and a period ending
+  `2027-02-28` to `2027-03-01..2028-02-28` (common year, no leap-day drift).
+  Tier and fee are
   inherited unless the request overrides them; the new row is `pending` and
   points at its predecessor through `renewal_of_id`. A membership can have at
   most one live renewal: a second call answers 409
@@ -94,7 +95,8 @@ it with the same company-scoped query it uses for the sequential pre-check, so
 ## Layout
 
 ```
-crm/errors.py                     error envelope
+crm/errors.py                     API error type and SQLSTATE helpers
+crm/api/errors.py                 DB exception -> HTTP status/code/details mapping
 crm/models.py                     SQLAlchemy model, check constraints, indexes
 crm/schemas.py                    request and response models
 crm/iam.py                        IAM stand-in, Principal, permission dependencies
@@ -104,8 +106,10 @@ crm/services/membership_service.py domain logic (create/read/list/update/delete/
 crm/api/memberships.py            routes and permission wiring
 crm/main.py                       app factory, error handlers, health probe
 migrations/                       Alembic environment and revision 0001
-tests/                            pytest suite on a real PostgreSQL 16 database
+tests/                            pytest suite; offline logic tests run without a database
+tests/test_offline_logic.py       pure renewal/overlap/error-mapping tests (no database)
 scripts/ac_evidence.py            per-acceptance-criteria transcript
+scripts/offline_check.py          standalone offline check transcript (no database)
 docs/checks/                      recorded runs
 ```
 
@@ -133,18 +137,39 @@ The connection string is read from the environment and never logged.
 
 ## Run the tests
 
+There are two deliberately separate paths, so a reviewer can reproduce the
+business logic with no database at all and then confirm the database guarantees
+on PostgreSQL 16.
+
+### Offline path (no database)
+
+```bash
+python -m pytest -q          # 25 passed, 84 skipped, exit 0
+python -m scripts.offline_check   # OFFLINE: PASS (25 checks), exit 0
+```
+
+With no `TEST_DATABASE_URL` (or a blank value) the PostgreSQL tests are skipped
+with an explicit reason, and `pytest` exits 0. The recorded run is 25 passed,
+84 skipped (see `docs/checks/08-pytest-offline.log`). `scripts/offline_check.py`
+runs the same arithmetic through the real service functions and prints one
+`CHECK|name|expect|actual|PASS` line per case plus a verdict line
+(`docs/checks/07-offline-check.log`).
+
+### PostgreSQL 16 path
+
 With `TEST_DATABASE_URL` pointing at the PostgreSQL 16 test database:
 
 ```bash
-python -m pytest
+python -m pytest -q --cov=crm --cov-report=term-missing --cov-fail-under=80
 ```
 
 The suite creates schema `crm2790_test`, installs the overlap guard (constraint
 or trigger, chosen by the same probe as the migration), truncates between tests,
-and drops the schema afterwards. It does not touch other schemas. Coverage is
-part of the default pytest options (`--cov=crm --cov-fail-under=80`).
-The recorded clean-environment run is 83 passed, 95.04% coverage (see
-`docs/checks/01-pytest-clean.log`).
+and drops the schema afterwards. It does not touch other schemas. The recorded
+clean-environment run is 109 passed, 94.82% coverage, exit 0 (see
+`docs/checks/01-pytest-clean.log`). The 84 tests that the offline path skips are
+exactly the ones that need PostgreSQL: row locking, the EXCLUDE/trigger
+guarantee, migrations, and HTTP-level database failures.
 
 ## Run the acceptance evidence
 
@@ -157,7 +182,7 @@ python -m scripts.ac_evidence
 It prints the selected guard mode, then one section per acceptance criterion
 with the request, the observed status, the interesting body fields, and a
 PASS/FAIL line per check, then exits 0 only if every check passed (the recorded
-run has 39 checks). It runs in-process over the ASGI transport, uses schema
+run has 41 checks). It runs in-process over the ASGI transport, uses schema
 `crm2790_evidence`, and drops it on the way out.
 
 ## Apply the migration
@@ -182,12 +207,14 @@ repository, in this order:
 | File | Command | Result |
 | --- | --- | --- |
 | 00-environment.log | version probe | Python 3.11.9, PostgreSQL 16.16, `btree_gist` absent |
-| 01-pytest-clean.log | `python -m pytest -q` | 83 passed, 95.04%, exit 0 |
-| 02-ac-evidence.log | `python -m scripts.ac_evidence` | RESULT: PASS (39 checks), exit 0 |
+| 01-pytest-clean.log | `python -m pytest -q --cov=crm --cov-report=term-missing --cov-fail-under=80` | 109 passed, 94.82%, exit 0 |
+| 02-ac-evidence.log | `python -m scripts.ac_evidence` | RESULT: PASS (41 checks), exit 0 |
 | 03-alembic-upgrade.log | `python -m alembic upgrade head` | exit 0 |
 | 04-alembic-current.log | `python -m alembic current` | `0001 (head)`, exit 0 |
 | 05-alembic-downgrade.log | `python -m alembic downgrade base` | exit 0 |
 | 06-overlap-guard.log | `python -m alembic upgrade head` | `overlap_guard=trigger(btree_gist unavailable)` |
+| 07-offline-check.log | `python -m scripts.offline_check` | `OFFLINE: PASS (25 checks)`, exit 0 |
+| 08-pytest-offline.log | `python -m pytest -q` (no database) | 25 passed, 84 skipped, exit 0 |
 
 Scripts used for the probe and for the reruns are not part of the repository;
 every command above is the one a reviewer can run directly.

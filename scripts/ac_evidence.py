@@ -40,6 +40,7 @@ BOUNDARY_CASES = (
     ("2025-04-01", "2026-04-30", "2026-05-01", "2027-04-30"),
     ("2025-01-01", "2026-01-31", "2026-02-01", "2027-01-31"),
     ("2027-03-01", "2028-02-29", "2028-03-01", "2029-02-28"),
+    ("2027-01-01", "2027-02-28", "2027-03-01", "2028-02-28"),
 )
 
 failures: list[str] = []
@@ -209,7 +210,7 @@ def ac2_renewal(client, org_id: uuid.UUID) -> None:
 
 
 def ac2_boundaries(client, org_id: uuid.UUID) -> None:
-    print("\n[AC2] renewal formula: start = original end + 1 day; end = add_months(start, 12) - 1 day")
+    print("\n[AC2] renewal formula: start = original end + 1 day; end = add_months(original end, 12)")
     for original_start, original_end, expected_start, expected_end in BOUNDARY_CASES:
         original = create(
             client,

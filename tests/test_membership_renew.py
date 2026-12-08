@@ -147,12 +147,13 @@ def test_renew_clamps_to_month_end(client, headers):
         ("2025-04-01", "2026-04-30", "2026-05-01", "2027-04-30"),
         ("2025-01-01", "2026-01-31", "2026-02-01", "2027-01-31"),
         ("2027-03-01", "2028-02-29", "2028-03-01", "2029-02-28"),
+        ("2027-01-01", "2027-02-28", "2027-03-01", "2028-02-28"),
     ],
 )
 def test_renew_calendar_month_boundaries(
     client, headers, original_start, original_end, expected_start, expected_end
 ):
-    """end = add_months(original end + 1 day, 12) - 1 day, clamped on the start day."""
+    """start = original end + 1 day; end = add_months(original end, 12), day-clamped."""
     original = create_membership(
         client, headers, start_date=original_start, end_date=original_end
     ).json()

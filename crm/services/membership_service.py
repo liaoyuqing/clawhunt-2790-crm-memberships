@@ -22,12 +22,16 @@ import uuid
 from calendar import monthrange
 from datetime import date, datetime, timedelta, timezone
 
-from psycopg import errors as pg_errors
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from crm.errors import ApiError, membership_not_found
+from crm.errors import (
+    ApiError,
+    conflict_id_from_error,
+    is_overlap_violation,
+    membership_not_found,
+)
 from crm.iam import Principal
 from crm.models import Membership
 from crm.schemas import MembershipCreate, MembershipRenew, MembershipUpdate
@@ -48,6 +52,25 @@ def add_months(value: date, months: int) -> date:
     month = month_index % 12 + 1
     day = min(value.day, monthrange(year, month)[1])
     return date(year, month, day)
+
+def renewal_period(original_end: date, term_months: int = DEFAULT_TERM_MONTHS) -> tuple[date, date]:
+    """Fixed renewal arithmetic: day after the old end, one more calendar term.
+
+    The term is anchored on the contract end date, so the anniversary is kept
+    when Feb 29 is clamped (old end 2028-02-29 -> 2029-02-28). The new start
+    is always the day after the old end; the clamp never moves the old end.
+    """
+    start = original_end + timedelta(days=1)
+    return start, add_months(original_end, term_months)
+
+
+def ranges_overlap(a_start: date, a_end: date, b_start: date, b_end: date) -> bool:
+    """Inclusive period overlap, the exact predicate the SQL guards enforce.
+
+    Adjacent periods (a_end + 1 day == b_start) do not overlap, and a
+    zero-length period still overlaps a period that contains its single day.
+    """
+    return a_start <= b_end and b_start <= a_end
 
 
 def _now() -> datetime:
@@ -76,28 +99,14 @@ def _constraint_name(exc: IntegrityError) -> str | None:
     return getattr(diag, "constraint_name", None)
 
 
-def _sqlstate(exc: IntegrityError) -> str | None:
-    return getattr(exc.orig, "sqlstate", None) or getattr(exc.orig, "pgcode", None)
-
-
 def _overlap_violation(exc: IntegrityError) -> bool:
     """True for both guard shapes: EXCLUDE violation and the trigger's raise."""
-    if isinstance(exc.orig, pg_errors.ExclusionViolation):
-        return True
-    return _sqlstate(exc) == SQLSTATE_OVERLAP
+    return is_overlap_violation(exc)
 
 
 def _conflict_id_from_error(exc: IntegrityError) -> uuid.UUID | None:
-    diag = getattr(exc.orig, "diag", None)
-    detail = getattr(diag, "message_detail", None) or ""
-    for token in detail.split():
-        if not token.startswith(OVERLAP_DETAIL_PREFIX):
-            continue
-        try:
-            return uuid.UUID(token[len(OVERLAP_DETAIL_PREFIX) :])
-        except ValueError:
-            return None
-    return None
+    value = conflict_id_from_error(exc)
+    return None if value is None else uuid.UUID(value)
 
 
 def _load(session: Session, principal: Principal, membership_id: uuid.UUID) -> Membership:
@@ -367,12 +376,12 @@ def renew_membership(
     if existing is not None:
         _raise_already_renewed(session, original_id)
 
-    start = original.end_date + timedelta(days=1)
+    start, default_end = renewal_period(original.end_date)
     if payload.end_date is not None:
         end = payload.end_date
         _validate_period(start, end)
     else:
-        end = add_months(start, DEFAULT_TERM_MONTHS) - timedelta(days=1)
+        end = default_end
 
     existing_overlap = _find_conflict(session, principal.org_id, original.company_id, start, end)
     if existing_overlap is not None:

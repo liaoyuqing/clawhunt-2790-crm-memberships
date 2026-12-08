@@ -1,0 +1,29 @@
+# Offline path: no database, no TEST_DATABASE_URL.
+$ python -m scripts.offline_check
+CHECK|renew_12_months|2027-01-01..2027-12-31|2027-01-01..2027-12-31|PASS
+CHECK|renew_end_month_clamp|2027-02-01..2028-01-31|2027-02-01..2028-01-31|PASS
+CHECK|renew_leap_expiry|2028-03-01..2029-02-28|2028-03-01..2029-02-28|PASS
+CHECK|renew_common_year|2027-03-01..2028-02-28|2027-03-01..2028-02-28|PASS
+CHECK|renew_jan_31|2028-02-01..2029-01-31|2028-02-01..2029-01-31|PASS
+CHECK|renew_feb_29_start|2028-02-29..2029-02-28|2028-02-29..2029-02-28|PASS
+CHECK|renew_start_next_day|2026-05-01..2027-04-30|2026-05-01..2027-04-30|PASS
+CHECK|negative_365_day_shortcut|differs|differs|PASS
+CHECK|negative_30x12_shortcut|differs|differs|PASS
+CHECK|negative_no_month_clamp|invalid;2029-02-28|invalid;2029-02-28|PASS
+CHECK|map_sqlstate_23p01|409|CRM_MEMBERSHIP_OVERLAP|72222efd-a975-4304-9f62-cf37276b900c|409|CRM_MEMBERSHIP_OVERLAP|72222efd-a975-4304-9f62-cf37276b900c|PASS
+CHECK|map_direct_overlap_error|409|CRM_MEMBERSHIP_OVERLAP|409|CRM_MEMBERSHIP_OVERLAP|PASS
+CHECK|map_missing_row|404|CRM_MEMBERSHIP_NOT_FOUND|404|CRM_MEMBERSHIP_NOT_FOUND|PASS
+CHECK|map_empty_result|404|CRM_MEMBERSHIP_NOT_FOUND|404|CRM_MEMBERSHIP_NOT_FOUND|PASS
+CHECK|map_validation_error|422|CRM_VALIDATION_ERROR|422|CRM_VALIDATION_ERROR|PASS
+CHECK|map_domain_422_passthrough|422|CRM_MEMBERSHIP_INVALID_PERIOD|422|CRM_MEMBERSHIP_INVALID_PERIOD|PASS
+CHECK|map_duplicate_renewal|409|CRM_MEMBERSHIP_ALREADY_RENEWED|409|CRM_MEMBERSHIP_ALREADY_RENEWED|PASS
+CHECK|map_unknown_no_sql_echo|500|CRM_INTERNAL_ERROR|no-sql|500|CRM_INTERNAL_ERROR|no-sql|PASS
+CHECK|adjacent_not_overlap|False|False|PASS
+CHECK|contained_overlap|True|True|PASS
+CHECK|partial_overlap|True|True|PASS
+CHECK|disjoint|False|False|PASS
+CHECK|same_day_boundary|True|True|PASS
+CHECK|zero_length_outside|False|False|PASS
+CHECK|overlap_symmetric|True|True|PASS
+OFFLINE: PASS (25 checks)
+exit code: 0

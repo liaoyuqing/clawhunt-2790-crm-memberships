@@ -8,9 +8,11 @@ from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from crm.api import memberships
+from crm.api.errors import INTERNAL_CODE, INTERNAL_MESSAGE, map_db_error
 from crm.db import Database, database_url, get_session
 from crm.errors import ApiError
 from crm.schemas import HealthOut
@@ -40,6 +42,21 @@ def create_app(database: Database | None = None) -> FastAPI:
     @application.exception_handler(ApiError)
     async def handle_api_error(request: Request, exc: ApiError) -> JSONResponse:
         return JSONResponse(status_code=exc.status_code, content=exc.to_payload())
+    @application.exception_handler(IntegrityError)
+    async def handle_integrity_error(request: Request, exc: IntegrityError) -> JSONResponse:
+        status, code, details = map_db_error(exc)
+        message = INTERNAL_MESSAGE if status >= 500 else "request conflicts with stored data"
+        return JSONResponse(
+            status_code=status,
+            content={"code": code, "message": message, "details": details},
+        )
+
+    @application.exception_handler(Exception)
+    async def handle_unexpected_error(request: Request, exc: Exception) -> JSONResponse:
+        return JSONResponse(
+            status_code=500,
+            content={"code": INTERNAL_CODE, "message": INTERNAL_MESSAGE, "details": {}},
+        )
 
     @application.exception_handler(RequestValidationError)
     async def handle_validation_error(

@@ -1,3 +1,6 @@
+# Migration path.
+$ PG_SCHEMA=crm2790_mig_checks python -m alembic downgrade base
 INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
 INFO  [alembic.runtime.migration] Will assume transactional DDL.
 INFO  [alembic.runtime.migration] Running downgrade 0001 -> , Create the memberships table with the database-level guards.
+exit code: 0

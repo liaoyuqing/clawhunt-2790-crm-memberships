@@ -1,3 +1,6 @@
+# Migration path.
+$ PG_SCHEMA=crm2790_mig_checks python -m alembic current
 INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
 INFO  [alembic.runtime.migration] Will assume transactional DDL.
 0001 (head)
+exit code: 0

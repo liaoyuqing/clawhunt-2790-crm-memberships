@@ -1,4 +1,7 @@
+# Migration path, dedicated schema, PostgreSQL 16.
+$ PG_SCHEMA=crm2790_mig_checks python -m alembic upgrade head
 INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
 INFO  [alembic.runtime.migration] Will assume transactional DDL.
 INFO  [alembic.runtime.migration] Running upgrade  -> 0001, Create the memberships table with the database-level guards.
 INFO  [alembic.runtime.migration] overlap_guard=trigger(btree_gist unavailable)
+exit code: 0
