@@ -1,0 +1,22 @@
+.....................................................................    [100%]
+=============================== tests coverage ================================
+_______________ coverage: platform win32, python 3.11.9-final-0 _______________
+
+Name                                 Stmts   Miss  Cover   Missing
+------------------------------------------------------------------
+crm\__init__.py                          2      0   100%
+crm\api\__init__.py                      0      0   100%
+crm\api\memberships.py                  33      0   100%
+crm\db.py                               28      0   100%
+crm\ddl.py                              16      1    94%   29
+crm\errors.py                           13      0   100%
+crm\iam.py                              40      0   100%
+crm\main.py                             37      0   100%
+crm\models.py                           29      1    97%   33
+crm\schemas.py                          72      2    97%   21, 64
+crm\services\__init__.py                 0      0   100%
+crm\services\membership_service.py     177     20    89%   56, 71-72, 88, 91-93, 194, 239, 314-326, 402-409
+------------------------------------------------------------------
+TOTAL                                  447     24    95%
+Required test coverage of 80% reached. Total coverage: 94.63%
+69 passed in 71.87s (0:01:11)

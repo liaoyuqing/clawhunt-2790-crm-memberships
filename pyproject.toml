@@ -1,0 +1,7 @@
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--cov=crm --cov-report=term-missing --cov-fail-under=80"
+filterwarnings = ["ignore::starlette.exceptions.StarletteDeprecationWarning"]
+
+[tool.coverage.run]
+source = ["crm"]
