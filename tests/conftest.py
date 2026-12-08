@@ -17,11 +17,12 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine
 
 from crm.db import Database
-from crm.ddl import overlap_guard_statements
+from crm.ddl import install_overlap_guard, mode_label
 from crm.main import create_app
 from crm.models import Base
 
 SCHEMA = "crm2790_test"
+OVERLAP_MODE: str | None = None
 
 
 def database_url() -> str:
@@ -54,11 +55,17 @@ def engine(admin_engine: Engine) -> Iterator[Engine]:
         connect_args={"options": f"-csearch_path={SCHEMA},public"},
     )
     Base.metadata.create_all(engine)
+    global OVERLAP_MODE
     with engine.begin() as connection:
-        for statement in overlap_guard_statements(SCHEMA):
-            connection.execute(text(statement))
+        OVERLAP_MODE = install_overlap_guard(connection, SCHEMA)
+    print(f"\n[conftest] overlap_guard={mode_label(OVERLAP_MODE)}")
     yield engine
     engine.dispose()
+
+
+@pytest.fixture(scope="session")
+def overlap_mode() -> str:
+    return OVERLAP_MODE or "trigger"
 
 
 @pytest.fixture(scope="session")

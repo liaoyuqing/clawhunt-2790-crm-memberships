@@ -1,4 +1,5 @@
-.....................................................................    [100%]
+........................................................................ [ 86%]
+...........                                                              [100%]
 =============================== tests coverage ================================
 _______________ coverage: platform win32, python 3.11.9-final-0 _______________
 
@@ -8,15 +9,15 @@ crm\__init__.py                          2      0   100%
 crm\api\__init__.py                      0      0   100%
 crm\api\memberships.py                  33      0   100%
 crm\db.py                               28      0   100%
-crm\ddl.py                              16      1    94%   29
+crm\ddl.py                              50      2    96%   39, 70
 crm\errors.py                           13      0   100%
 crm\iam.py                              40      0   100%
 crm\main.py                             37      0   100%
-crm\models.py                           29      1    97%   33
+crm\models.py                           29      1    97%   32
 crm\schemas.py                          72      2    97%   21, 64
 crm\services\__init__.py                 0      0   100%
-crm\services\membership_service.py     177     20    89%   56, 71-72, 88, 91-93, 194, 239, 314-326, 402-409
+crm\services\membership_service.py     180     19    89%   60, 75-76, 95, 98-99, 201, 246, 321-333, 409-416
 ------------------------------------------------------------------
-TOTAL                                  447     24    95%
-Required test coverage of 80% reached. Total coverage: 94.63%
-69 passed in 71.87s (0:01:11)
+TOTAL                                  484     24    95%
+Required test coverage of 80% reached. Total coverage: 95.04%
+83 passed in 38.80s

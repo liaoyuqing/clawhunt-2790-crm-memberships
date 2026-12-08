@@ -28,12 +28,19 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 
 from crm.db import Database
-from crm.ddl import overlap_guard_statements
+from crm.ddl import btree_gist_available, install_overlap_guard, mode_label
 from crm.main import create_app
 from crm.models import Base
 
 SCHEMA = "crm2790_evidence"
 ALL_PERMISSIONS = "crm.membership.read,crm.membership.write,crm.membership.delete"
+BOUNDARY_CASES = (
+    ("2026-01-01", "2026-12-31", "2027-01-01", "2027-12-31"),
+    ("2025-03-01", "2026-02-28", "2026-03-01", "2027-02-28"),
+    ("2025-04-01", "2026-04-30", "2026-05-01", "2027-04-30"),
+    ("2025-01-01", "2026-01-31", "2026-02-01", "2027-01-31"),
+    ("2027-03-01", "2028-02-29", "2028-03-01", "2029-02-28"),
+)
 
 failures: list[str] = []
 checks = 0
@@ -201,6 +208,25 @@ def ac2_renewal(client, org_id: uuid.UUID) -> None:
     check("month-end end", clamped["end_date"] == "2027-02-28", clamped["end_date"])
 
 
+def ac2_boundaries(client, org_id: uuid.UUID) -> None:
+    print("\n[AC2] renewal formula: start = original end + 1 day; end = add_months(start, 12) - 1 day")
+    for original_start, original_end, expected_start, expected_end in BOUNDARY_CASES:
+        original = create(
+            client,
+            org_id,
+            company_id=str(uuid.uuid4()),
+            start_date=original_start,
+            end_date=original_end,
+        ).json()
+        renewed = client.post(
+            f"/api/crm/memberships/{original['id']}/renew", json={}, headers=headers(org_id)
+        ).json()
+        label = f"boundary {original_start}..{original_end}"
+        print(f"  {label} -> {renewed['start_date']}..{renewed['end_date']}")
+        check(f"{label} start", renewed["start_date"] == expected_start, renewed["start_date"])
+        check(f"{label} end", renewed["end_date"] == expected_end, renewed["end_date"])
+
+
 def ac3_overlap(client, org_id: uuid.UUID) -> None:
     print("\n[AC3] overlapping periods are rejected with the conflicting membership id")
     company_id = str(uuid.uuid4())
@@ -261,15 +287,18 @@ def main() -> int:
     engine = create_engine(url, future=True, connect_args={"options": f"-csearch_path={SCHEMA},public"})
     Base.metadata.create_all(engine)
     with engine.begin() as connection:
-        for statement in overlap_guard_statements(SCHEMA):
-            connection.execute(text(statement))
+        mode = install_overlap_guard(connection, SCHEMA)
+        available = btree_gist_available(connection)
 
     print("membership API acceptance evidence")
     print(f"database: PostgreSQL {engine.dialect.server_version_info}")
+    print(f"overlap guard: {mode_label(mode)} (btree_gist available: {int(bool(available))})")
+    check("overlap guard selected", mode in {"exclude", "trigger"}, mode_label(mode))
     try:
         client = TestClient(create_app(database=Database(engine)))
         org_id = ac1_endpoint_matrix(client, engine)
         ac2_renewal(client, org_id)
+        ac2_boundaries(client, org_id)
         ac3_overlap(client, org_id)
         ac4_delete(client, org_id, engine)
     finally:

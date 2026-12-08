@@ -42,10 +42,14 @@ Codes: `CRM_MEMBERSHIP_NOT_FOUND` (404), `CRM_MEMBERSHIP_OVERLAP` (409),
 * PATCH is optimistic: the body must carry `updated_at` from the last read. A
   stale value answers 409 with both the expected and the current timestamp.
 * DELETE is a soft delete and only allowed while the record is `pending`.
-* Renewal starts the day after the original `end_date`. The default term is
-  twelve calendar months with month-end clamping, so
-  `2026-01-01..2026-12-31` renews to `2027-01-01..2027-12-31` and
-  `2025-03-01..2026-02-28` renews to `2026-03-01..2027-02-28`. Tier and fee are
+* Renewal arithmetic is fixed, not heuristic:
+  `start = original end_date + 1 day`, then
+  `end = add_months(start, 12) - 1 day`, where `add_months` adds calendar
+  months and clamps only the day of the **start** date when that day does not
+  exist in the target month (e.g. `2028-02-29` -> `2029-02-28`). So
+  `2026-01-01..2026-12-31` renews to `2027-01-01..2027-12-31`,
+  `2025-03-01..2026-02-28` to `2026-03-01..2027-02-28`, and
+  `2025-01-01..2026-01-31` to `2026-02-01..2027-01-31`. Tier and fee are
   inherited unless the request overrides them; the new row is `pending` and
   points at its predecessor through `renewal_of_id`. A membership can have at
   most one live renewal: a second call answers 409
@@ -57,26 +61,35 @@ Codes: `CRM_MEMBERSHIP_NOT_FOUND` (404), `CRM_MEMBERSHIP_OVERLAP` (409),
 ## Database guards
 
 `crm/ddl.py` is the single source of truth for the overlap guard, installed
-both by the Alembic migration and by the test bootstrap.
+both by the Alembic migration and by the test bootstrap. It probes the server
+first and installs the strongest available form:
 
-* `trg_crm_membership_overlap` fires BEFORE INSERT OR UPDATE on the date range,
-  takes a transaction-scoped advisory lock on the company, and raises SQLSTATE
-  `23P01` (`exclusion_violation`) when another live membership overlaps. The
-  exception DETAIL carries the conflicting membership id, which the service
-  turns into the 409 payload as `details.conflict_membership_id`. The advisory lock is what serializes two
-  concurrent writers: the second one sees the first committed row and fails
-  instead of writing a duplicate.
+* **btree_gist available** — a real `EXCLUDE USING gist` constraint:
+  `EXCLUDE USING gist (company_id WITH =, daterange(start_date, end_date, '[]') WITH &&) WHERE (deleted_at IS NULL)`
+  (constraint `ex_membership_period_overlap`).
+* **btree_gist unavailable** — the equivalent trigger
+  `trg_crm_membership_overlap`: BEFORE INSERT OR UPDATE on the date range, it
+  takes a transaction-scoped advisory lock on the company and raises SQLSTATE
+  `23P01` (the same `exclusion_violation` class), with the conflicting
+  membership id in DETAIL.
+
+The probe runs `CREATE EXTENSION btree_gist` inside a savepoint and rolls that
+savepoint back when the control file is missing, so a server without contrib
+never aborts the migration. The chosen mode is logged by the migration as
+`overlap_guard=exclude` or `overlap_guard=trigger(btree_gist unavailable)`
+and recorded in `docs/checks/`.
+
+The service maps **both** shapes to `409 CRM_MEMBERSHIP_OVERLAP`:
+`psycopg.errors.ExclusionViolation` and any SQLSTATE `23P01`. For the trigger
+the DETAIL carries the conflicting id; for the constraint the service resolves
+it with the same company-scoped query it uses for the sequential pre-check, so
+`details.conflict_membership_id` is always present.
+
 * `uq_membership_renewal_of` is a partial unique index on `renewal_of_id`
   where the row is live, so two concurrent renewals can only produce one record.
 * `ck_membership_period_order`, `ck_membership_seat_positive`,
   `ck_membership_fee_non_negative` and `ck_membership_status` are ordinary
   check constraints.
-
-A native `EXCLUDE USING gist` constraint expresses the same overlap rule, but
-it needs `btree_gist` for uuid equality and the deployment image does not ship
-contrib. The trigger keeps the behaviour — including the SQLSTATE class — and
-removes that dependency. Swapping it for the exclusion constraint later is a
-one-migration change; no application code reads the guard.
 
 ## Layout
 
@@ -86,7 +99,7 @@ crm/models.py                     SQLAlchemy model, check constraints, indexes
 crm/schemas.py                    request and response models
 crm/iam.py                        IAM stand-in, Principal, permission dependencies
 crm/db.py                         engine, session factory, request session
-crm/ddl.py                        overlap trigger DDL
+crm/ddl.py                        overlap guard DDL (EXCLUDE constraint or trigger)
 crm/services/membership_service.py domain logic (create/read/list/update/delete/renew)
 crm/api/memberships.py            routes and permission wiring
 crm/main.py                       app factory, error handlers, health probe
@@ -126,10 +139,11 @@ With `TEST_DATABASE_URL` pointing at the PostgreSQL 16 test database:
 python -m pytest
 ```
 
-The suite creates schema `crm2790_test`, installs the overlap trigger, truncates
-between tests, and drops the schema afterwards. It does not touch other schemas.
-Coverage is part of the default pytest options (`--cov=crm --cov-fail-under=80`).
-The recorded clean-environment run is 69 passed, 94.63% coverage (see
+The suite creates schema `crm2790_test`, installs the overlap guard (constraint
+or trigger, chosen by the same probe as the migration), truncates between tests,
+and drops the schema afterwards. It does not touch other schemas. Coverage is
+part of the default pytest options (`--cov=crm --cov-fail-under=80`).
+The recorded clean-environment run is 83 passed, 95.04% coverage (see
 `docs/checks/01-pytest-clean.log`).
 
 ## Run the acceptance evidence
@@ -140,10 +154,11 @@ With the same `TEST_DATABASE_URL`:
 python -m scripts.ac_evidence
 ```
 
-It prints one section per acceptance criterion with the request, the observed
-status, the interesting body fields, and a PASS/FAIL line per check, then exits
-0 only if every check passed. It runs in-process over the ASGI transport, uses
-schema `crm2790_evidence`, and drops it on the way out.
+It prints the selected guard mode, then one section per acceptance criterion
+with the request, the observed status, the interesting body fields, and a
+PASS/FAIL line per check, then exits 0 only if every check passed (the recorded
+run has 39 checks). It runs in-process over the ASGI transport, uses schema
+`crm2790_evidence`, and drops it on the way out.
 
 ## Apply the migration
 
@@ -155,8 +170,9 @@ python -m alembic upgrade head
 
 The environment creates the schema when it is missing and applies revision
 `0001`, which creates the table, the check constraints, the partial unique
-index, the overlap function and its trigger. `python -m alembic downgrade base`
-removes the function and the table.
+index and the overlap guard, and logs the installed form
+(`overlap_guard=...`). `python -m alembic downgrade base` removes the
+constraint or trigger/function and the table.
 
 ## Recorded runs
 
@@ -166,11 +182,12 @@ repository, in this order:
 | File | Command | Result |
 | --- | --- | --- |
 | 00-environment.log | version probe | Python 3.11.9, PostgreSQL 16.16, `btree_gist` absent |
-| 01-pytest-clean.log | `python -m pytest -q` | 69 passed, exit 0 |
-| 02-ac-evidence.log | `python -m scripts.ac_evidence` | RESULT: PASS (28 checks), exit 0 |
+| 01-pytest-clean.log | `python -m pytest -q` | 83 passed, 95.04%, exit 0 |
+| 02-ac-evidence.log | `python -m scripts.ac_evidence` | RESULT: PASS (39 checks), exit 0 |
 | 03-alembic-upgrade.log | `python -m alembic upgrade head` | exit 0 |
 | 04-alembic-current.log | `python -m alembic current` | `0001 (head)`, exit 0 |
 | 05-alembic-downgrade.log | `python -m alembic downgrade base` | exit 0 |
+| 06-overlap-guard.log | `python -m alembic upgrade head` | `overlap_guard=trigger(btree_gist unavailable)` |
 
 Scripts used for the probe and for the reruns are not part of the repository;
 every command above is the one a reviewer can run directly.
@@ -191,3 +208,6 @@ header parsing with the real middleware leaves routes and services untouched.
   services are other tickets.
 * Status transitions belong to the status-flow ticket; this service only reads
   the column.
+* The deployment image tested here has no contrib, so the trigger implements the
+  overlap rule; `crm/ddl.py` installs the real `EXCLUDE USING gist`
+  constraint automatically on a server where `btree_gist` is available.

@@ -7,14 +7,18 @@ Create Date: 2026-12-08
 
 from __future__ import annotations
 
+import logging
+
 from alembic import op
 
-from crm.ddl import GUARD_FUNCTION, overlap_guard_statements
+from crm.ddl import EXCLUDE_CONSTRAINT, GUARD_FUNCTION, GUARD_TRIGGER, install_overlap_guard, mode_label
 
 revision = "0001"
 down_revision = None
 branch_labels = None
 depends_on = None
+
+log = logging.getLogger("alembic.runtime.migration")
 
 CREATE_TABLE_SQL = """
 CREATE TABLE memberships (
@@ -58,12 +62,14 @@ CREATE INDEX ix_memberships_org_company_start
 
 def upgrade() -> None:
     op.execute(CREATE_TABLE_SQL)
-    for statement in overlap_guard_statements():
-        op.execute(statement)
+    mode = install_overlap_guard(op.get_bind())
+    log.info("overlap_guard=%s", mode_label(mode))
     op.execute(ADD_RENEWAL_UNIQUE_SQL)
     op.execute(ADD_LOOKUP_INDEX_SQL)
 
 
 def downgrade() -> None:
+    op.execute(f"ALTER TABLE memberships DROP CONSTRAINT IF EXISTS {EXCLUDE_CONSTRAINT}")
+    op.execute(f"DROP TRIGGER IF EXISTS {GUARD_TRIGGER} ON memberships")
     op.execute("DROP TABLE memberships")
     op.execute(f"DROP FUNCTION IF EXISTS {GUARD_FUNCTION}()")

@@ -4,8 +4,11 @@ The service owns the transaction: each public function commits on success and
 leaves the session clean on failure. Two database guards raise integrity errors
 that are translated into 409 responses:
 
-    trg_crm_membership_overlap  overlapping dates for one company (SQLSTATE 23P01)
-    uq_membership_renewal_of    a second live renewal of the same membership
+    exclusion constraint or overlap trigger  overlapping dates for one company (SQLSTATE 23P01)
+    uq_membership_renewal_of                 a second live renewal of the same membership
+
+The overlap guard is an EXCLUDE constraint when btree_gist is available and a
+trigger with the same SQLSTATE otherwise; the mapping below accepts both.
 
 Both guards are enforced by PostgreSQL, so the API stays correct under
 concurrent writers. The service pre-checks as well: the sequential path then
@@ -19,6 +22,7 @@ import uuid
 from calendar import monthrange
 from datetime import date, datetime, timedelta, timezone
 
+from psycopg import errors as pg_errors
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -77,6 +81,9 @@ def _sqlstate(exc: IntegrityError) -> str | None:
 
 
 def _overlap_violation(exc: IntegrityError) -> bool:
+    """True for both guard shapes: EXCLUDE violation and the trigger's raise."""
+    if isinstance(exc.orig, pg_errors.ExclusionViolation):
+        return True
     return _sqlstate(exc) == SQLSTATE_OVERLAP
 
 

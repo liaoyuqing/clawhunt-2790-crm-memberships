@@ -13,7 +13,13 @@ from alembic.config import Config
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import IntegrityError
 
-from crm.ddl import GUARD_FUNCTION, GUARD_TRIGGER
+from crm.ddl import (
+    EXCLUDE_CONSTRAINT,
+    GUARD_FUNCTION,
+    GUARD_TRIGGER,
+    btree_gist_available,
+    mode_label,
+)
 from tests.conftest import database_url
 
 SCHEMA = "crm2790_migration"
@@ -65,15 +71,24 @@ def test_migration_builds_guards(admin_engine):
             ).scalar_one()
             assert revision == "0001"
 
-            trigger = connection.execute(
+            available = btree_gist_available(connection)
+            expected_mode = "exclude" if available else "trigger"
+            print(f"migration guard mode: {mode_label(expected_mode)}")
+
+            constraint_count = connection.execute(
+                text(
+                    "SELECT count(*) FROM pg_constraint WHERE conname = :name"
+                    " AND conrelid = to_regclass(:table)"
+                ),
+                {"name": EXCLUDE_CONSTRAINT, "table": SCHEMA + ".memberships"},
+            ).scalar_one()
+            trigger_names = connection.execute(
                 text(
                     "SELECT tgname FROM pg_trigger WHERE tgrelid = to_regclass(:table)"
                     " AND NOT tgisinternal"
                 ),
                 {"table": SCHEMA + ".memberships"},
-            ).scalar_one()
-            assert trigger == GUARD_TRIGGER
-
+            ).scalars().all()
             function_count = connection.execute(
                 text(
                     "SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace"
@@ -81,7 +96,15 @@ def test_migration_builds_guards(admin_engine):
                 ),
                 {"schema": SCHEMA, "name": GUARD_FUNCTION},
             ).scalar_one()
-            assert function_count == 1
+
+            if expected_mode == "exclude":
+                assert constraint_count == 1
+                assert trigger_names == []
+                assert function_count == 0
+            else:
+                assert constraint_count == 0
+                assert trigger_names == [GUARD_TRIGGER]
+                assert function_count == 1
 
             unique_index = connection.execute(
                 text(
@@ -102,7 +125,10 @@ def test_migration_builds_guards(admin_engine):
                 connection.commit()
             connection.rollback()
         assert overlap.value.orig.sqlstate == "23P01"
-        assert "conflict_membership_id=" in (overlap.value.orig.diag.message_detail or "")
+        if expected_mode == "trigger":
+            assert "conflict_membership_id=" in (overlap.value.orig.diag.message_detail or "")
+        else:
+            assert overlap.value.orig.diag.constraint_name == EXCLUDE_CONSTRAINT
 
         parent_id = uuid.uuid4()
         with engine.begin() as connection:

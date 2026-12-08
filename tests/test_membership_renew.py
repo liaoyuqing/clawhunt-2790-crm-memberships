@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import uuid
 
+import pytest
+
 from tests.helpers import READ_ONLY, auth_headers, create_membership, error_code
 
 
@@ -135,6 +137,30 @@ def test_renew_clamps_to_month_end(client, headers):
     renewal = _renew(client, headers, original["id"]).json()
     assert renewal["start_date"] == "2026-03-01"
     assert renewal["end_date"] == "2027-02-28"
+
+
+@pytest.mark.parametrize(
+    ("original_start", "original_end", "expected_start", "expected_end"),
+    [
+        ("2026-01-01", "2026-12-31", "2027-01-01", "2027-12-31"),
+        ("2025-03-01", "2026-02-28", "2026-03-01", "2027-02-28"),
+        ("2025-04-01", "2026-04-30", "2026-05-01", "2027-04-30"),
+        ("2025-01-01", "2026-01-31", "2026-02-01", "2027-01-31"),
+        ("2027-03-01", "2028-02-29", "2028-03-01", "2029-02-28"),
+    ],
+)
+def test_renew_calendar_month_boundaries(
+    client, headers, original_start, original_end, expected_start, expected_end
+):
+    """end = add_months(original end + 1 day, 12) - 1 day, clamped on the start day."""
+    original = create_membership(
+        client, headers, start_date=original_start, end_date=original_end
+    ).json()
+    response = _renew(client, headers, original["id"])
+    assert response.status_code == 201
+    renewal = response.json()
+    assert renewal["start_date"] == expected_start
+    assert renewal["end_date"] == expected_end
 
 
 def test_renew_after_leap_day(client, headers):

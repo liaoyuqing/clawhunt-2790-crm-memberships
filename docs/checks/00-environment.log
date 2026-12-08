@@ -1,7 +1,7 @@
 -- environment evidence --
-python 3.11.9
-sqlalchemy driver postgresql+psycopg
-installed packages:
+Python 3.11.9
+
+-- installed packages --
 alembic==1.20.1
 annotated-doc==0.0.7
 annotated-types==0.8.0
@@ -37,6 +37,9 @@ typing_extensions==4.16.0
 typing-inspection==0.4.5
 tzdata==2026.6
 uvicorn==0.56.0
-server 16.16
-extensions: plpgsql, vector
+
+-- server --
+PostgreSQL 16.16
+extensions: plpgsql
 btree_gist available: 0
+server_version: 16.16

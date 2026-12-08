@@ -2,10 +2,9 @@
 
 The date-overlap guard lives in the database, not in application code, so two
 concurrent writers cannot both commit overlapping memberships for one company.
-It is a PL/pgSQL trigger (see crm/ddl.py) because the target PostgreSQL 16
-image has no btree_gist extension, which an EXCLUDE constraint would need for
-uuid equality; the trigger raises SQLSTATE 23P01, the same exclusion_violation
-class psycopg reports for a real exclusion constraint.
+crm/ddl.py installs a native EXCLUDE USING gist constraint when btree_gist is
+available and an equivalent trigger otherwise; both raise SQLSTATE 23P01, the
+exclusion_violation class the service maps to CRM_MEMBERSHIP_OVERLAP.
 """
 
 from __future__ import annotations
